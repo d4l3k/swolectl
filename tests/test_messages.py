@@ -1,6 +1,7 @@
 import pytest
 
 from swolectl.messages import (
+    EXPERIMENTAL_RESISTANCE_MODES,
     ArmPosition,
     CartPosition,
     ColumnRotation,
@@ -145,3 +146,43 @@ def test_drop_set_profile_uses_controller_defaults() -> None:
         "f4 01 00 00 00 00 40 1f 20 03 00 00 "
         "0a 00 80 00 00 00 02 00 14 00 00 00"
     )
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected_flags"),
+    [
+        (ResistanceMode.BELL_ECCENTRIC, 0x0001),
+        (ResistanceMode.REVERSE_CHAINS_ECCENTRIC, 0x0002),
+        (ResistanceMode.CHAINS_ECCENTRIC, 0x0003),
+        (ResistanceMode.QUADRATIC_ECCENTRIC, 0x0005),
+        (ResistanceMode.PERTURBATION, 0x0006),
+        (ResistanceMode.REVERSE_CHAINS, 0x0007),
+        (ResistanceMode.ECCENTRIC_REDUCTION, 0x0008),
+    ],
+)
+def test_experimental_rom_modes_require_opt_in(
+    mode: ResistanceMode,
+    expected_flags: int,
+) -> None:
+    assert mode in EXPERIMENTAL_RESISTANCE_MODES
+    with pytest.raises(ValueError, match="experimental firmware mode"):
+        ResistanceProfile.for_mode(5, mode, intensity_percent=25)
+
+    profile = ResistanceProfile.for_mode(
+        5,
+        mode,
+        intensity_percent=25,
+        allow_experimental=True,
+    )
+    assert profile.base_tenths_lb == 50
+    assert profile.modifier_02 == 0
+    assert profile.modifier_04 == 13
+    assert profile.flags == expected_flags
+
+    with pytest.raises(ValueError, match="intensity must be between 0 and 60%"):
+        ResistanceProfile.for_mode(
+            5,
+            mode,
+            intensity_percent=61,
+            allow_experimental=True,
+        )
