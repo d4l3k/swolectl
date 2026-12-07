@@ -44,6 +44,27 @@ class ResistanceMode(StrEnum):
     CHAINS = "chains"
     ECCENTRIC = "eccentric"
     SMART_FLEX = "smart_flex"
+    # Experimental unverified firmware ROM curve modes (0x0013 flags bits 0-4)
+    BELL_ECCENTRIC = "bell_eccentric"
+    REVERSE_CHAINS_ECCENTRIC = "reverse_chains_eccentric"
+    CHAINS_ECCENTRIC = "chains_eccentric"
+    QUADRATIC_ECCENTRIC = "quadratic_eccentric"
+    PERTURBATION = "perturbation"
+    REVERSE_CHAINS = "reverse_chains"
+    ECCENTRIC_REDUCTION = "eccentric_reduction"
+
+
+_EXPERIMENTAL_ROM_FLAGS: dict[ResistanceMode, int] = {
+    ResistanceMode.BELL_ECCENTRIC: 0x0001,
+    ResistanceMode.REVERSE_CHAINS_ECCENTRIC: 0x0002,
+    ResistanceMode.CHAINS_ECCENTRIC: 0x0003,
+    ResistanceMode.QUADRATIC_ECCENTRIC: 0x0005,
+    ResistanceMode.PERTURBATION: 0x0006,
+    ResistanceMode.REVERSE_CHAINS: 0x0007,
+    ResistanceMode.ECCENTRIC_REDUCTION: 0x0008,
+}
+
+EXPERIMENTAL_RESISTANCE_MODES: frozenset[ResistanceMode] = frozenset(_EXPERIMENTAL_ROM_FLAGS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,12 +103,13 @@ class ResistanceProfile:
         mode: ResistanceMode,
         *,
         intensity_percent: float = 25.0,
+        allow_experimental: bool = False,
     ) -> ResistanceProfile:
         """Build one of the known advanced-mode profiles.
 
         ``intensity_percent`` is converted to an added load relative to the
-        base resistance. Chains supports 0-100%; Eccentric and Smart Flex
-        support 0-60%.
+        base resistance. Chains supports 0-100%; Eccentric, Smart Flex, and
+        experimental ROM curve modes support 0-60%.
         """
         base = cls.basic(pounds).base_tenths_lb
         if mode is ResistanceMode.BASIC:
@@ -101,6 +123,10 @@ class ResistanceProfile:
                 unknown_08=800,
                 flags=0x0080,
             )
+        if mode in EXPERIMENTAL_RESISTANCE_MODES and not allow_experimental:
+            raise ValueError(
+                f"{mode.value} is an experimental firmware mode and requires explicit opt-in"
+            )
         if not math.isfinite(intensity_percent):
             raise ValueError("mode intensity must be finite")
         maximum = 100.0 if mode is ResistanceMode.CHAINS else 60.0
@@ -113,6 +139,12 @@ class ResistanceProfile:
             return cls(base_tenths_lb=base, modifier_02=modifier)
         if mode is ResistanceMode.SMART_FLEX:
             return cls(base_tenths_lb=base, modifier_04=modifier, flags=0x0004)
+        if mode in _EXPERIMENTAL_ROM_FLAGS:
+            return cls(
+                base_tenths_lb=base,
+                modifier_04=modifier,
+                flags=_EXPERIMENTAL_ROM_FLAGS[mode],
+            )
         raise ValueError(f"unsupported resistance mode: {mode}")
 
     @property

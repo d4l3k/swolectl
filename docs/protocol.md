@@ -266,7 +266,9 @@ The ROM mode values defined by this protocol family are:
 | 8 | Eccentric reduction |
 
 Only modes exposed by the normal web panel have established safety bounds.
-Modes 1–3 and 5–8 remain unavailable through typed controls.
+Modes 1–3 and 5–8 are exposed in `ResistanceProfile.for_mode()` only behind an
+explicit `allow_experimental=True` opt-in (capped at 0–60% on `modifier_04`)
+and remain unverified on hardware.
 
 ### Drop sets
 
